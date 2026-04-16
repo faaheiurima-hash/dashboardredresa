@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Restaurant R — Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+div,button,input,select,textarea,label,span,h1,h2,p{font-family:sans-serif}
+body{background:#f0eeeb;min-height:100vh;display:flex;flex-direction:column}
+.bp-top{background:#1a1a1a;height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;flex-shrink:0}
+.bp-r{width:22px;height:22px;background:#8B1A2E;border-radius:5px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:10px;flex-shrink:0}
+.bp-name{font-size:12px;font-weight:500;color:#fff}
+.bp-datenav{display:flex;align-items:center;gap:2px;background:rgba(255,255,255,.1);border-radius:5px;padding:2px 6px;margin-left:3px}
+.bp-datenav span{font-size:10px;color:rgba(255,255,255,.9);min-width:110px;text-align:center}
+.bp-datenav button{background:none;border:none;color:rgba(255,255,255,.6);cursor:pointer;font-size:13px;padding:1px 4px}
+.bp-tabs{display:flex;gap:1px;background:rgba(255,255,255,.1);border-radius:5px;padding:2px;margin-left:5px}
+.bptab{padding:3px 10px;border-radius:4px;font-size:10px;cursor:pointer;border:none;background:transparent;color:rgba(255,255,255,.5);font-weight:600}
+.bptab.on{background:rgba(255,255,255,.15);color:#fff}
+.mla{margin-left:auto}
+.sync-dot{width:7px;height:7px;border-radius:50%;background:#5a9a2a;margin-left:6px;flex-shrink:0;transition:background .3s}
+.sync-dot.syncing{background:#e07a40;animation:pulse-dot 1s ease-in-out infinite}
+.sync-dot.error{background:#d94f4f}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.3}}
+.bp-sbar{background:#fff;border-bottom:1px solid #e2e0db;display:grid;grid-template-columns:repeat(5,1fr);flex-shrink:0}
+.bsc{padding:9px 12px;border-right:1px solid #e2e0db}
+.bsc:last-child{border-right:none}
+.bsc-l{font-size:9px;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px}
+.bsc-v{font-size:18px;font-weight:600;color:#1a1a1a;line-height:1}
+.bsc-s{font-size:9px;color:#aaa}
+.wi-sc .bsc-l{color:#1D6A4A}.wi-sc .bsc-v{color:#1D6A4A}
+.bp-floor{display:grid;grid-template-columns:1fr 260px;flex:1;min-height:0}
+.bp-plancol{display:flex;flex-direction:column;border-right:1px solid #e2e0db}
+.bp-ph{background:#fff;border-bottom:1px solid #e2e0db;padding:7px 12px;display:flex;align-items:center;gap:5px}
+.bp-ph-ttl{font-size:10px;font-weight:700;color:#1a1a1a;text-transform:uppercase;letter-spacing:.4px}
+.tbar-cnt{font-size:10px;color:#888;margin-left:4px}
+.bp-edbtn{padding:3px 8px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;border:1.5px solid #e2e0db;background:#fff;color:#555;margin-left:auto}
+.bp-edbtn.on{background:#8B1A2E;color:#fff;border-color:#8B1A2E}
+.bp-tbar{background:#fff;border-bottom:1px solid #e2e0db;padding:6px 12px;display:none;gap:5px;flex-wrap:wrap;align-items:center;flex-shrink:0}
+.bp-tbar.show{display:flex}
+.bp-tbbtn{padding:4px 9px;border-radius:4px;font-size:11px;cursor:pointer;border:1px solid #e2e0db;background:#fff;color:#444}
+.bp-tbbtn:hover{background:#f5f5f5}
+.bp-wi-bar{background:#1D6A4A;color:#fff;padding:6px 12px;display:none;align-items:center;gap:8px;flex-shrink:0}
+.bp-wi-bar.show{display:flex}
+.bp-wi-x{margin-left:auto;background:rgba(255,255,255,.15);border:none;color:#fff;padding:3px 8px;border-radius:4px;font-size:10px;cursor:pointer}
+.bp-hintbar{background:#deeeff;border-bottom:1px solid #b0ccee;padding:5px 12px;font-size:10px;color:#2a5299;display:none;flex-shrink:0}
+.bp-hintbar.show{display:block}
+.room{flex:1;background:#f7f6f4;position:relative;overflow:auto;min-height:320px;touch-action:pan-x pan-y}
+.room-inner{position:relative;min-width:100%;min-height:100%}
+.room-frame{position:absolute;inset:18px;border:1.5px dashed #ccc;border-radius:8px;pointer-events:none}
+.room-lbl{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:9px;color:#bbb;white-space:nowrap}
+.tbl{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;border:2px solid;user-select:none;touch-action:none}
+.tbl.round{border-radius:50%}
+.free{background:#edf7e6;border-color:#7bbf50}
+.reserved{background:#fff2eb;border-color:#e07a40}
+.occupied{background:#feeaea;border-color:#d94f4f}
+.noshow{background:#f2f2f0;border-color:#bbb;opacity:.8}
+.walkin{background:#e8f5f0;border-color:#1D6A4A}
+.tbl.hilite{box-shadow:0 0 0 3px rgba(139,26,46,.3)}
+.wi-tgt{cursor:crosshair;animation:pp 1s ease-in-out infinite}
+.wi-tgt:hover{border-color:#E67E22 !important;background:#fff8f0 !important}
+@keyframes pp{0%,100%{box-shadow:0 0 0 2px rgba(29,106,74,.15)}50%{box-shadow:0 0 0 5px rgba(29,106,74,.3)}}
+.ed-grab{cursor:grab}
+.tn{font-size:10px;font-weight:700;color:#222;line-height:1.1}
+.ts2{font-size:8px;color:#666;margin-top:1px}
+.tname{font-size:7px;color:#444;text-align:center;padding:0 2px;overflow:hidden;white-space:nowrap;max-width:90%;text-overflow:ellipsis}
+.barr{position:absolute;background:#b0a898;border-radius:3px;touch-action:none}
+.new-badge{position:absolute;top:-4px;right:-4px;background:#e07a40;color:#fff;font-size:7px;font-weight:700;padding:1px 3px;border-radius:5px;pointer-events:none}
+.bp-legbar{background:#fff;border-top:1px solid #e2e0db;padding:7px 12px;display:flex;gap:10px;flex-shrink:0;flex-wrap:wrap;align-items:center}
+.bleg{display:flex;align-items:center;gap:4px;font-size:9px;color:#666}
+.blsq{width:8px;height:8px;border-radius:2px;border:1.5px solid}
+.bp-rcol{display:flex;flex-direction:column;background:#fff;min-height:0}
+.bp-rh{padding:7px 11px;border-bottom:1px solid #e2e0db;flex-shrink:0}
+.bp-rh-ttl{font-size:10px;font-weight:700;color:#1a1a1a;text-transform:uppercase;letter-spacing:.4px}
+.bp-rscroll{flex:1;overflow-y:auto}
+.bp-ri{padding:8px 10px;border-bottom:1px solid #f0eeeb;cursor:pointer;border-left:3px solid transparent}
+.bp-ri:hover{background:#fafaf9}
+.bp-ri.sel{background:#fdf0f2;border-left-color:#8B1A2E}
+.bp-ri.wi-ri{border-left-color:#1D6A4A;background:#f0faf5}
+.bp-ri.new-ri{border-left-color:#e07a40;background:#fff8f3}
+.bp-rn{font-size:10px;font-weight:600;color:#1a1a1a;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.bp-rm{font-size:9px;color:#888;margin-top:1px}
+.bx{font-size:8px;font-weight:600;padding:1px 4px;border-radius:7px;display:inline-flex}
+.bg2{background:#e8f5dc;color:#3a7010}.bo2{background:#fff0e6;color:#a04a10}
+.br2{background:#fde8e8;color:#9b1c1c}.bgr2{background:#f0efec;color:#555}
+.bwi2{background:#e8f5f0;color:#1D6A4A}.bnew{background:#fff0e6;color:#a04a10}
+.web-tag{background:#e8f0fc;color:#2a52a0;font-size:7px;padding:1px 3px;border-radius:3px;font-weight:600}
+.wi-tag2{background:#e8f5f0;color:#1D6A4A;font-size:7px;padding:1px 3px;border-radius:3px;font-weight:600}
+.sugtag2{background:#7bbf50;color:#fff;font-size:7px;padding:1px 3px;border-radius:3px;font-weight:600}
+.bp-az{padding:9px 11px;border-top:1px solid #e2e0db;background:#fafaf9;flex-shrink:0}
+.bp-az-l{font-size:9px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px}
+.bp-az-btns{display:flex;gap:4px;flex-wrap:wrap}
+.bab{padding:4px 9px;border-radius:4px;font-size:11px;font-weight:500;cursor:pointer;border:1px solid #e2e0db;background:#fff;color:#444}
+.bab:hover{background:#f0f0f0}
+.bab-a{background:#8B1A2E;color:#fff;border-color:#8B1A2E}.bab-a:hover{background:#6d1424}
+.bab-g{background:#1D6A4A;color:#fff;border-color:#1D6A4A}.bab-g:hover{background:#155438}
+.bab-d{color:#9b1c1c;border-color:#f5c6c6}.bab-d:hover{background:#fde8e8}
+.bp-empty{padding:16px 11px;text-align:center;color:#bbb;font-size:10px}
+.sec-hdr-sug{padding:4px 10px 2px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;background:#f6fbf2;border-bottom:1px solid #dff0d0;display:flex;align-items:center;gap:4px;color:#3a7010}
+.sec-hdr-no{padding:4px 10px 2px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;background:#fafaf9;border-bottom:1px solid #e2e0db;color:#c06030}
+.sug-cnt{background:#7bbf50;color:#fff;font-size:8px;padding:1px 4px;border-radius:6px;font-weight:700}
+.bp-jw{flex:1;padding:12px;display:flex;flex-direction:column;gap:9px;overflow-y:auto}
+.bp-jf{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.bp-jf input,.bp-jf select{padding:5px 9px;border:1px solid #e2e0db;border-radius:6px;font-size:11px;color:#1a1a1a;background:#fff}
+.jcnt{font-size:10px;color:#999;margin-left:auto}
+.bp-jtbl{background:#fff;border:1px solid #e2e0db;border-radius:8px;overflow:hidden}
+.bp-jhead,.bp-jrow{display:grid;grid-template-columns:105px 1fr 46px 46px 74px 92px}
+.bp-jhead{background:#f7f6f4;border-bottom:1px solid #e2e0db}
+.bp-jrow{border-bottom:1px solid #f0eeeb}
+.bp-jrow:last-child{border-bottom:none}
+.bp-jrow:hover{background:#fafaf9}
+.bp-jh{padding:6px 10px;font-size:9px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px}
+.bp-jc{padding:7px 10px;font-size:10px;color:#1a1a1a}
+.modal-bd{background:rgba(0,0,0,.42);padding:30px 14px;display:none;flex-direction:column;align-items:center;flex-shrink:0}
+.modal-bd.open{display:flex}
+.modal-box{background:#fff;border-radius:9px;padding:16px;width:380px;max-width:100%;border:1px solid #e2e0db}
+.modal-box h3{font-size:12px;font-weight:700;margin-bottom:11px;color:#1a1a1a}
+.mfg{margin-bottom:8px}
+.mfg label{display:block;font-size:9px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px}
+.mfg input,.mfg select,.mfg textarea{width:100%;padding:6px 9px;border:1px solid #e2e0db;border-radius:5px;font-size:11px;color:#1a1a1a;background:#fff}
+.mfg textarea{resize:vertical;min-height:46px}
+.mfr{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.mf{display:flex;gap:5px;margin-top:10px;justify-content:flex-end;align-items:center}
+.limit-bar{background:#fff3e0;border-bottom:1px solid #ffe0b2;padding:4px 12px;font-size:10px;color:#e65100;display:none;flex-shrink:0}
+.limit-bar.show{display:block}
+#tab-floor{display:flex;flex-direction:column;flex:1}
+#tab-journal{display:none;flex:1;flex-direction:column}
+</style>
+</head>
+<body>
+
+<div class="bp-top">
+  <div class="bp-r">R</div>
+  <span class="bp-name">Restaurant R</span>
+  <div class="bp-datenav" style="margin-left:6px">
+    <button onclick="bcd(-1)">&#8249;</button>
+    <span id="bp-dlbl"></span>
+    <button onclick="bcd(1)">&#8250;</button>
+    <button onclick="bgoT()" style="font-size:9px;padding:1px 5px;margin-left:2px;background:none;border:none;color:rgba(255,255,255,.55);cursor:pointer">Auj.</button>
+  </div>
+  <div class="bp-tabs" style="margin-left:5px">
+    <button class="bptab on" onclick="bstab('floor',this)">Plan</button>
+    <button class="bptab" onclick="bstab('journal',this)">Journal</button>
+  </div>
+  <div class="mla" style="display:flex;gap:5px;align-items:center">
+    <div class="sync-dot" id="sync-dot" title="Synchronisation temps réel"></div>
+    <button id="bp-wi-main" style="padding:4px 11px;border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;background:#1D6A4A;color:#fff;border:none" onclick="bToggleWI()">&#10095; Walk-in</button>
+    <button style="padding:4px 11px;border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;background:#8B1A2E;color:#fff;border:none" onclick="bOpenNewR()">+ Réservation</button>
+  </div>
+</div>
+
+<div class="bp-sbar">
+  <div class="bsc"><div class="bsc-l">Réservations</div><div class="bsc-v" id="bsv1">0</div><div class="bsc-s">aujourd'hui</div></div>
+  <div class="bsc wi-sc"><div class="bsc-l">Walk-ins</div><div class="bsc-v" id="bsv-wi">0</div><div class="bsc-s">sans réservation</div></div>
+  <div class="bsc"><div class="bsc-l">Couverts</div><div class="bsc-v" id="bsv2">0</div><div class="bsc-s">total du jour</div></div>
+  <div class="bsc"><div class="bsc-l">Tables libres</div><div class="bsc-v" id="bsv3">0</div><div class="bsc-s" id="bsv3s"></div></div>
+  <div class="bsc"><div class="bsc-l">No-shows</div><div class="bsc-v" id="bsv4">0</div><div class="bsc-s">ce jour</div></div>
+</div>
+
+<div id="tab-floor">
+  <div class="bp-floor" style="flex:1;min-height:0">
+    <div class="bp-plancol">
+      <div class="bp-ph">
+        <span class="bp-ph-ttl">Plan de salle</span>
+        <span class="tbar-cnt" id="tbl-count"></span>
+        <button class="bp-edbtn" id="bp-ebtn" onclick="bToggleEd()">&#9998; Éditer</button>
+      </div>
+      <div class="limit-bar" id="limit-bar">Limite de 60 tables atteinte.</div>
+      <div class="bp-tbar" id="bp-tbar">
+        <button class="bp-tbbtn" onclick="bAddT('rect')">&#9633; Table rect.</button>
+        <button class="bp-tbbtn" onclick="bAddT('round')">&#9711; Table ronde</button>
+        <div style="width:1px;height:16px;background:#e2e0db;margin:0 2px"></div>
+        <button class="bp-tbbtn" onclick="bAddB('h')">— Cloison H</button>
+        <button class="bp-tbbtn" onclick="bAddB('v')">| Cloison V</button>
+        <div style="width:1px;height:16px;background:#e2e0db;margin:0 2px"></div>
+        <span style="font-size:10px;color:#aaa">Maintenir + glisser</span>
+      </div>
+      <div class="bp-wi-bar" id="bp-wi-bar">
+        <div><div style="font-size:11px;font-weight:500">Mode Walk-in</div><div style="font-size:9px;color:rgba(255,255,255,.7)">Cliquez sur une table libre</div></div>
+        <div style="display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.15);border-radius:4px;padding:3px 8px;margin-left:8px">
+          <label style="font-size:10px;color:rgba(255,255,255,.8)">Couv.:</label>
+          <input type="number" id="bp-wi-cov" value="2" min="1" max="20" style="width:38px;padding:2px 4px;border-radius:3px;border:none;font-size:12px;font-weight:700;text-align:center;background:rgba(255,255,255,.9);color:#1a1a1a">
+        </div>
+        <button class="bp-wi-x" onclick="bToggleWI()">&#10005;</button>
+      </div>
+      <div class="bp-hintbar" id="bp-hint"></div>
+      <div class="room" id="bp-room">
+        <div class="room-inner" id="bp-room-inner">
+          <div class="room-frame"><div class="room-lbl">Salle principale</div></div>
+        </div>
+      </div>
+      <div class="bp-legbar">
+        <div class="bleg"><div class="blsq" style="background:#edf7e6;border-color:#7bbf50"></div>Libre</div>
+        <div class="bleg"><div class="blsq" style="background:#fff2eb;border-color:#e07a40"></div>Réservée</div>
+        <div class="bleg"><div class="blsq" style="background:#feeaea;border-color:#d94f4f"></div>Occupée</div>
+        <div class="bleg"><div class="blsq" style="background:#e8f5f0;border-color:#1D6A4A"></div>Walk-in</div>
+        <div class="bleg"><div class="blsq" style="background:#f2f2f0;border-color:#bbb"></div>No-show</div>
+        <div class="bleg" style="margin-left:auto"><div class="blsq" style="background:#b0a898;border-color:#b0a898;border-radius:1px"></div>Cloison</div>
+      </div>
+    </div>
+    <div class="bp-rcol">
+      <div class="bp-rh"><div class="bp-rh-ttl" id="bp-rh-ttl">Réservations du jour</div></div>
+      <div class="bp-rscroll" id="bp-rlist"></div>
+      <div id="bp-az"></div>
+    </div>
+  </div>
+</div>
+
+<div id="tab-journal">
+  <div class="bp-jw">
+    <div class="bp-jf">
+      <input type="date" id="bp-jd" onchange="bRj()">
+      <select id="bp-js" onchange="bRj()">
+        <option value="">Tous statuts</option>
+        <option value="confirmed">Confirmée</option>
+        <option value="arrived">Arrivée</option>
+        <option value="walkin">Walk-in</option>
+        <option value="noshow">No-show</option>
+        <option value="cancelled">Annulée</option>
+      </select>
+      <input type="text" id="bp-jq" placeholder="Rechercher…" oninput="bRj()" style="flex:1;min-width:100px">
+      <span class="jcnt" id="bp-jcnt"></span>
+    </div>
+    <div class="bp-jtbl">
+      <div class="bp-jhead">
+        <div class="bp-jh">Date & heure</div><div class="bp-jh">Client</div>
+        <div class="bp-jh">Couv.</div><div class="bp-jh">Table</div>
+        <div class="bp-jh">Statut</div><div class="bp-jh">Actions</div>
+      </div>
+      <div id="bp-jbody"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bd" id="bp-modal-bd" onclick="handleBpModal(event)">
+  <div class="modal-box" id="bp-modal-box"></div>
+</div>
+
+<script>
+/* ═══════════════════════════════════
+   SUPABASE CONFIG
+═══════════════════════════════════ */
+const SUPABASE_URL = 'https://dgjdxkupnmwebdsfobbs.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRnamR4a3Vwbm13ZWJkc2ZvYmJzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODI3MzcsImV4cCI6MjA5MTg1ODczN30.QbWTynzTwByOK9BThHqER5G5uUeeriKO5R8wesSiTD0';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+/* ═══════════════════════════════════
+   STATE
+═══════════════════════════════════ */
+var MAX_TABLES = 60;
+var BD = new Date(); BD.setHours(0,0,0,0);
+var bem = false, bSelR = null, bWiMode = false;
+var reservations = [];
+var btables = [];
+var bbarriers = [];
+var WD_S = ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
+var MO_S = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+
+function fd(d){return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
+function p2(n){return n<10?'0'+n:''+n}
+function nw(){var n=new Date();return p2(n.getHours())+':'+p2(n.getMinutes())}
+function fmtShort(ds){var p=ds.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
+function bfd(){return fd(BD)}
+function bTodR(){return reservations.filter(function(r){return r.date===bfd()})}
+
+/* ═══════════════════════════════════
+   SYNC DOT
+═══════════════════════════════════ */
+function setSyncing(v){document.getElementById('sync-dot').className='sync-dot'+(v?' syncing':'')}
+function setSyncError(){document.getElementById('sync-dot').className='sync-dot error'}
+function setSyncOk(){document.getElementById('sync-dot').className='sync-dot'}
+
+/* ═══════════════════════════════════
+   SUPABASE LOAD
+═══════════════════════════════════ */
+async function loadAll(){
+  setSyncing(true);
+  try{
+    var [rR, tR, bR] = await Promise.all([
+      sb.from('reservations').select('*').order('time'),
+      sb.from('floor_tables').select('*').order('num'),
+      sb.from('barriers').select('*')
+    ]);
+    if(rR.error)throw rR.error;
+    if(tR.error)throw tR.error;
+    if(bR.error)throw bR.error;
+    reservations = rR.data || [];
+    btables = (tR.data || []).map(function(t){return{id:t.id,num:t.num,x:t.x,y:t.y,w:t.w,h:t.h,seats:t.seats,shape:t.shape,isNew:t.is_new}});
+    bbarriers = (bR.data || []).map(function(b){return{id:b.id,x:b.x,y:b.y,w:b.w,h:b.h,dir:b.dir}});
+    /* Si aucune table en base, insérer les tables par défaut */
+    if(btables.length===0) await seedTables();
+    setSyncOk();
+    bRa();
+  }catch(e){console.error(e);setSyncError();bRa()}
+}
+
+async function seedTables(){
+  var defaults=[
+    {num:1,x:40,y:24,w:64,h:54,seats:4,shape:'rect'},
+    {num:2,x:130,y:24,w:64,h:54,seats:4,shape:'rect'},
+    {num:3,x:220,y:24,w:64,h:54,seats:4,shape:'rect'},
+    {num:4,x:310,y:24,w:64,h:54,seats:4,shape:'rect'},
+    {num:5,x:410,y:24,w:64,h:54,seats:4,shape:'rect'},
+    {num:6,x:40,y:132,w:70,h:70,seats:6,shape:'round'},
+    {num:7,x:154,y:132,w:70,h:70,seats:6,shape:'round'},
+    {num:8,x:268,y:132,w:70,h:70,seats:6,shape:'round'},
+    {num:9,x:390,y:132,w:70,h:70,seats:6,shape:'round'},
+    {num:10,x:40,y:262,w:88,h:54,seats:8,shape:'rect'},
+    {num:11,x:162,y:262,w:88,h:54,seats:8,shape:'rect'},
+    {num:12,x:332,y:254,w:64,h:64,seats:2,shape:'round'},
+    {num:13,x:422,y:254,w:64,h:64,seats:2,shape:'round'},
+  ];
+  var defaultBarriers=[
+    {x:38,y:232,w:458,h:7,dir:'h'},
+    {x:118,y:108,w:7,h:138,dir:'v'},
+  ];
+  var {data:td} = await sb.from('floor_tables').insert(defaults.map(function(t){return{num:t.num,x:t.x,y:t.y,w:t.w,h:t.h,seats:t.seats,shape:t.shape,is_new:false}})).select();
+  var {data:bd} = await sb.from('barriers').insert(defaultBarriers).select();
+  btables = (td||[]).map(function(t){return{id:t.id,num:t.num,x:t.x,y:t.y,w:t.w,h:t.h,seats:t.seats,shape:t.shape,isNew:false}});
+  bbarriers = (bd||[]).map(function(b){return{id:b.id,x:b.x,y:b.y,w:b.w,h:b.h,dir:b.dir}});
+}
+
+/* ═══════════════════════════════════
+   REALTIME
+═══════════════════════════════════ */
+function startRealtime(){
+  sb.channel('restaurant-r-changes')
+    .on('postgres_changes',{event:'*',schema:'public',table:'reservations'},function(payload){
+      setSyncing(true);
+      loadAll();
+    })
+    .on('postgres_changes',{event:'*',schema:'public',table:'floor_tables'},function(){
+      loadAll();
+    })
+    .on('postgres_changes',{event:'*',schema:'public',table:'barriers'},function(){
+      loadAll();
+    })
+    .subscribe(function(status){
+      if(status==='SUBSCRIBED') setSyncOk();
+      else if(status==='CHANNEL_ERROR') setSyncError();
+    });
+}
+
+/* ═══════════════════════════════════
+   STATS + FLOOR
+═══════════════════════════════════ */
+function bTblSt(t){
+  var r=bTodR().find(function(x){return x.table_id===t.id&&x.status!=='cancelled'});
+  if(!r)return{s:'free',r:null};
+  if(r.status==='noshow')return{s:'noshow',r:r};
+  if(r.status==='walkin')return{s:'walkin',r:r};
+  if(r.status==='arrived')return{s:'occupied',r:r};
+  return{s:'reserved',r:r};
+}
+function bUpdD(){document.getElementById('bp-dlbl').textContent=WD_S[BD.getDay()]+' '+BD.getDate()+' '+MO_S[BD.getMonth()]+' '+BD.getFullYear()}
+function bcd(n){BD.setDate(BD.getDate()+n);bRa()}
+function bgoT(){BD=new Date();BD.setHours(0,0,0,0);bRa()}
+
+function bRStats(){
+  var rs=bTodR(),total=btables.length;
+  document.getElementById('bsv1').textContent=rs.filter(function(r){return r.src!=='walkin'}).length;
+  document.getElementById('bsv-wi').textContent=rs.filter(function(r){return r.src==='walkin'}).length;
+  document.getElementById('bsv2').textContent=rs.filter(function(r){return r.status!=='cancelled'&&r.status!=='noshow'}).reduce(function(a,r){return a+r.covers},0);
+  var u=new Set(rs.filter(function(r){return r.table_id&&r.status!=='cancelled'&&r.status!=='noshow'}).map(function(r){return r.table_id}));
+  document.getElementById('bsv3').textContent=total-u.size;
+  document.getElementById('bsv3s').textContent='sur '+total+' table'+(total>1?'s':'');
+  document.getElementById('bsv4').textContent=rs.filter(function(r){return r.status==='noshow'}).length;
+  document.getElementById('tbl-count').textContent='('+total+'/60)';
+  document.getElementById('limit-bar').className='limit-bar'+(total>=MAX_TABLES?' show':'');
+}
+
+function bMkDrag(el,obj,isTable){
+  function getPoint(e){if(e.touches&&e.touches.length>0)return{x:e.touches[0].clientX,y:e.touches[0].clientY};return{x:e.clientX,y:e.clientY}}
+  function startDrag(e){
+    if(!bem)return;
+    if(e.type==='touchstart')e.preventDefault();
+    if(e.button!==undefined&&e.button!==0)return;
+    var room=document.getElementById('bp-room'),rc=room.getBoundingClientRect();
+    var pt=getPoint(e),ox=pt.x-rc.left+room.scrollLeft-obj.x,oy=pt.y-rc.top+room.scrollTop-obj.y;
+    var moved=false,startX=pt.x,startY=pt.y;
+    function onMove(ev){
+      if(ev.type==='touchmove')ev.preventDefault();
+      var p=getPoint(ev);
+      if(Math.abs(p.x-startX)>4||Math.abs(p.y-startY)>4)moved=true;
+      if(!moved)return;
+      var r=room.getBoundingClientRect();
+      obj.x=Math.max(0,p.x-r.left+room.scrollLeft-ox);
+      obj.y=Math.max(0,p.y-r.top+room.scrollTop-oy);
+      el.style.left=obj.x+'px';el.style.top=obj.y+'px';
+    }
+    function onEnd(){
+      document.removeEventListener('mousemove',onMove);document.removeEventListener('mouseup',onEnd);
+      document.removeEventListener('touchmove',onMove);document.removeEventListener('touchend',onEnd);
+      if(moved){
+        if(isTable) saveTablePos(obj);
+        else saveBarrierPos(obj);
+      }
+    }
+    document.addEventListener('mousemove',onMove,{passive:false});document.addEventListener('mouseup',onEnd);
+    document.addEventListener('touchmove',onMove,{passive:false});document.addEventListener('touchend',onEnd);
+  }
+  el.addEventListener('mousedown',startDrag);
+  el.addEventListener('touchstart',startDrag,{passive:false});
+}
+
+async function saveTablePos(t){
+  setSyncing(true);
+  await sb.from('floor_tables').update({x:Math.round(t.x),y:Math.round(t.y)}).eq('id',t.id);
+  setSyncOk();
+}
+async function saveBarrierPos(b){
+  setSyncing(true);
+  await sb.from('barriers').update({x:Math.round(b.x),y:Math.round(b.y)}).eq('id',b.id);
+  setSyncOk();
+}
+
+function bRFloor(){
+  var room=document.getElementById('bp-room-inner');
+  room.querySelectorAll('.tbl,.barr').forEach(function(e){e.remove()});
+  bbarriers.forEach(function(b){
+    var el=document.createElement('div');
+    el.className='barr'+(bem?' ed-grab':'');
+    el.style.cssText='left:'+b.x+'px;top:'+b.y+'px;width:'+b.w+'px;height:'+b.h+'px';
+    if(bem){el.addEventListener('click',function(){bOpenEB(b)});bMkDrag(el,b,false)}
+    room.appendChild(el);
+  });
+  btables.forEach(function(t){
+    var st=bTblSt(t),s=st.s,r=st.r;
+    var el=document.createElement('div');
+    el.className='tbl '+s+(t.shape==='round'?' round':'')+(bSelR&&r&&r.id===bSelR?' hilite':'')+(bem?' ed-grab':'')+(bWiMode&&s==='free'?' wi-tgt':'');
+    el.style.cssText='left:'+t.x+'px;top:'+t.y+'px;width:'+t.w+'px;height:'+t.h+'px';
+    var nm=r?(r.src==='walkin'?r.covers+'p':r.name.split(' ')[0]):'';
+    el.innerHTML='<div class="tn">T'+t.num+'</div><div class="ts2">'+t.seats+'p</div>'+(nm?'<div class="tname">'+nm+'</div>':'');
+    if(r&&r.is_new){var badge=document.createElement('div');badge.className='new-badge';badge.textContent='NEW';el.appendChild(badge)}
+    if(bem){el.addEventListener('click',function(){bOpenET(t)});bMkDrag(el,t,true)}
+    else if(bWiMode&&s==='free'){el.addEventListener('click',function(){bDoWI(t)});el.addEventListener('touchend',function(e){e.preventDefault();bDoWI(t)})}
+    else{el.addEventListener('click',function(){bClickT(t,r)});el.addEventListener('touchend',function(e){e.preventDefault();bClickT(t,r)})}
+    room.appendChild(el);
+  });
+  var maxY=0;
+  btables.forEach(function(t){var bot=t.y+t.h;if(bot>maxY)maxY=bot});
+  bbarriers.forEach(function(b){var bot=b.y+b.h;if(bot>maxY)maxY=bot});
+  room.style.minHeight=Math.max(320,maxY+60)+'px';
+}
+
+function bClickT(t,r){
+  var az=document.getElementById('bp-az');
+  if(r){
+    bSelR=r.id;bRFloor();bRListHL(r.id);
+    if(r.is_new) markRead(r.id);
+    var isWI=r.src==='walkin';
+    az.innerHTML='<div class="bp-az"'+(isWI?' style="background:#f0faf5;border-top:2px solid #1D6A4A"':'')+'>'+
+      '<div class="bp-az-l"'+(isWI?' style="color:#1D6A4A"':'')+'>T'+t.num+' — '+(isWI?'Walk-in '+r.covers+'p':r.name)+'</div>'+
+      '<div class="bp-az-btns">'+
+      (!isWI&&r.status!=='arrived'?'<button class="bab" onclick="bSs(\''+r.id+'\',\'arrived\')">✓ Arrivé(e)</button>':'')+
+      (!isWI&&r.status!=='noshow'?'<button class="bab" onclick="bSs(\''+r.id+'\',\'noshow\')">✗ No-show</button>':'')+
+      (isWI?'<button class="bab bab-g" onclick="bOpenER(\''+r.id+'\')">Ajouter infos</button>':'')+
+      '<button class="bab" onclick="bUa(\''+r.id+'\')">Libérer</button>'+
+      '<button class="bab bab-a" onclick="bOpenER(\''+r.id+'\')">Modifier</button>'+
+      '</div></div>';
+  } else {
+    bSelR=null;bRFloor();
+    var unassg=bTodR().filter(function(r){return !r.table_id&&r.status==='confirmed'&&r.src!=='walkin'});
+    var fits=unassg.filter(function(r){return r.covers<=t.seats}).sort(function(a,b){return b.covers-a.covers});
+    var nofit=unassg.filter(function(r){return r.covers>t.seats});
+    bRListSuggest(t,fits,nofit);
+    az.innerHTML=(fits.length||nofit.length)?
+      '<div class="bp-az"><div class="bp-az-l">T'+t.num+' · '+t.seats+'p — cliquez un client pour assigner</div></div>':
+      '<div class="bp-az" style="font-size:10px;color:#999">Table '+t.num+' libre ('+t.seats+'p)</div>';
+  }
+}
+
+async function markRead(id){
+  await sb.from('reservations').update({is_new:false}).eq('id',id);
+}
+
+function bRListSuggest(t,fits,nofit){
+  document.getElementById('bp-rh-ttl').textContent='T'+t.num+' · '+t.seats+' places';
+  var html='';
+  if(fits.length){
+    html+='<div class="sec-hdr-sug">Compatibles <span class="sug-cnt">'+fits.length+'</span></div>';
+    fits.forEach(function(r){
+      var diff=t.seats-r.covers;
+      html+='<div class="bp-ri'+(r.is_new?' new-ri':'')+'" onclick="bAsn(\''+r.id+'\',\''+t.id+'\')">'+
+        '<div style="display:flex;justify-content:space-between;align-items:center"><div class="bp-rn">'+r.name+(r.src==='online'?'<span class="web-tag">web</span>':'')+'<span class="sugtag2">↗</span></div><span class="bx bo2">'+r.covers+'p</span></div>'+
+        '<div class="bp-rm">'+r.time+(diff>0?' · +'+diff+' pl.':'')+(r.notes?' · '+r.notes:'')+'</div></div>';
+    });
+  }
+  if(nofit.length){
+    html+='<div class="sec-hdr-no">Trop de couverts</div>';
+    nofit.forEach(function(r){html+='<div class="bp-ri" style="opacity:.5;cursor:default"><div style="display:flex;justify-content:space-between"><div class="bp-rn" style="color:#888">'+r.name+'</div><span class="bx br2">'+r.covers+'p</span></div><div class="bp-rm">'+r.time+'</div></div>'});
+  }
+  if(!fits.length&&!nofit.length){
+    var all=bTodR().sort(function(a,b){return a.time.localeCompare(b.time)});
+    html=all.length?all.map(bRHtml).join(''):'<div class="bp-empty">Aucune réservation</div>';
+  }
+  document.getElementById('bp-rlist').innerHTML=html;
+}
+
+function bRHtml(r){
+  var t=r.table_id?btables.find(function(x){return x.id===r.table_id}):null;
+  var isWI=r.src==='walkin';
+  var b=isWI?'<span class="bx bwi2">Walk-in</span>':r.status==='arrived'?'<span class="bx bg2">Arrivé</span>':r.status==='noshow'?'<span class="bx bgr2">No-show</span>':r.status==='confirmed'?'<span class="bx bo2">Confirmée</span>':'<span class="bx br2">Annulée</span>';
+  var nm=isWI?'<span style="color:#1D6A4A">Walk-in</span><span class="wi-tag2">sans rés.</span>':r.name+(r.src==='online'?'<span class="web-tag">web</span>':'');
+  return'<div class="bp-ri'+(bSelR===r.id?' sel':'')+(isWI?' wi-ri':'')+(r.is_new?' new-ri':'')+'" onclick="bSelRv(\''+r.id+'\')">'+
+    '<div style="display:flex;justify-content:space-between;align-items:center"><div class="bp-rn">'+nm+(r.is_new?'<span class="bx bnew">Nouveau !</span>':'')+'</div>'+b+'</div>'+
+    '<div class="bp-rm">'+r.time+' · '+r.covers+'p · '+(t?'T'+t.num:'<span style="color:#e07a40;font-weight:600">Non assignée</span>')+(r.notes?' · '+r.notes:'')+'</div></div>';
+}
+function bRList(){
+  document.getElementById('bp-rh-ttl').textContent='Réservations du jour';
+  var rs=bTodR().sort(function(a,b){return a.time.localeCompare(b.time)});
+  document.getElementById('bp-rlist').innerHTML=rs.length?rs.map(bRHtml).join(''):'<div class="bp-empty">Aucune réservation ce jour</div>';
+}
+function bRListHL(rid){bRList();setTimeout(function(){var s=document.querySelector('#bp-rlist .sel');if(s)s.scrollIntoView({block:'nearest'})},40)}
+function bSelRv(id){
+  var r=reservations.find(function(x){return x.id===id});
+  if(!r)return;
+  if(r.is_new) markRead(id);
+  bSelR=id;bRFloor();bRList();
+  var isWI=r.src==='walkin';
+  document.getElementById('bp-az').innerHTML='<div class="bp-az"'+(isWI?' style="background:#f0faf5;border-top:2px solid #1D6A4A"':'')+'>'+
+    '<div class="bp-az-l"'+(isWI?' style="color:#1D6A4A"':'')+'>'+
+    (isWI?'Walk-in · '+r.covers+'p · '+r.time:r.name+' · '+r.time+' · '+r.covers+'p')+'</div>'+
+    '<div class="bp-az-btns">'+
+    (!isWI&&r.status!=='arrived'?'<button class="bab" onclick="bSs(\''+r.id+'\',\'arrived\')">✓ Arrivé(e)</button>':'')+
+    (!isWI&&r.status!=='noshow'?'<button class="bab" onclick="bSs(\''+r.id+'\',\'noshow\')">✗ No-show</button>':'')+
+    (isWI?'<button class="bab bab-g" onclick="bOpenER(\''+r.id+'\')">Ajouter infos</button>':'')+
+    (!r.table_id?'<button class="bab" onclick="bSh(\'Cliquez sur une table libre du plan\')">Assigner</button>':'<button class="bab" onclick="bUa(\''+r.id+'\')">Libérer</button>')+
+    '<button class="bab bab-a" onclick="bOpenER(\''+r.id+'\')">Modifier</button>'+
+    '</div></div>';
+}
+
+async function bSs(id,st){
+  setSyncing(true);
+  await sb.from('reservations').update({status:st,is_new:false}).eq('id',id);
+}
+async function bUa(id){
+  setSyncing(true);
+  await sb.from('reservations').update({table_id:null}).eq('id',id);
+  bSelR=null;
+}
+async function bAsn(rid,tid){
+  setSyncing(true);
+  await sb.from('reservations').update({table_id:tid,is_new:false}).eq('id',rid);
+  bSelR=rid;
+}
+
+function bToggleWI(){
+  bWiMode=!bWiMode;var btn=document.getElementById('bp-wi-main');
+  document.getElementById('bp-wi-bar').classList.toggle('show',bWiMode);
+  btn.textContent=bWiMode?'✕ Annuler':'⊳ Walk-in';
+  bSh(bWiMode?'Cliquez sur une table libre (verte)':'');
+  if(!bWiMode)bSelR=null;bRFloor();
+}
+async function bDoWI(t){
+  var covers=parseInt(document.getElementById('bp-wi-cov').value)||2,time=nw();
+  setSyncing(true);
+  await sb.from('reservations').insert({name:'Walk-in',phone:'',covers:covers,time:time,date:bfd(),table_id:t.id,status:'walkin',notes:'',src:'walkin',is_new:false});
+  bWiMode=false;document.getElementById('bp-wi-main').textContent='⊳ Walk-in';
+  document.getElementById('bp-wi-bar').classList.remove('show');bSh('');bSelR=null;
+}
+
+function bSh(msg){var h=document.getElementById('bp-hint');h.textContent=msg||'';h.className='bp-hintbar'+(msg?' show':'')}
+function bToggleEd(){
+  bem=!bem;var b=document.getElementById('bp-ebtn');b.classList.toggle('on',bem);
+  b.innerHTML=bem?'✓ Terminer':'✎ Éditer';
+  document.getElementById('bp-tbar').classList.toggle('show',bem);
+  bSh(bem?'Maintenir et glisser pour déplacer · Tap pour modifier':'');
+  bSelR=null;bRFloor();
+}
+
+function bNextNum(){var used=btables.map(function(t){return t.num});for(var i=1;i<=60;i++){if(used.indexOf(i)<0)return i}return btables.length+1}
+
+async function bAddT(shape){
+  if(btables.length>=MAX_TABLES){alert('Limite de 60 tables atteinte.');return}
+  var sz=shape==='round'?70:74;
+  var idx=Math.max(0,btables.length-13);
+  var col=idx%8,row=Math.floor(idx/8);
+  var x=40+col*90,y=380+row*90;
+  setSyncing(true);
+  await sb.from('floor_tables').insert({num:bNextNum(),x:x,y:y,w:sz,h:shape==='round'?sz:54,seats:4,shape:shape,is_new:false});
+}
+async function bAddB(dir){
+  setSyncing(true);
+  await sb.from('barriers').insert({x:60,y:60,w:dir==='h'?150:7,h:dir==='h'?7:110,dir:dir});
+}
+
+function bOpenET(t){
+  bShowM('<h3>Modifier table T'+t.num+'</h3>'+
+    '<div class="mfr"><div class="mfg"><label>Numéro</label><input id="etn" type="number" value="'+t.num+'" min="1" max="60"></div><div class="mfg"><label>Places</label><input id="ets" type="number" value="'+t.seats+'" min="1" max="30"></div></div>'+
+    '<div class="mfr"><div class="mfg"><label>Forme</label><select id="etsh"><option value="rect"'+(t.shape==='rect'?' selected':'')+'>Rectangulaire</option><option value="round"'+(t.shape==='round'?' selected':'')+'>Ronde</option></select></div><div class="mfg"><label>Largeur (px)</label><input id="etw" type="number" value="'+t.w+'" min="40" max="200"></div></div>'+
+    '<div class="mfg"><label>Hauteur (px)</label><input id="eth" type="number" value="'+t.h+'" min="40" max="200"></div>'+
+    '<div class="mf"><button class="bab bab-d" onclick="bDelT(\''+t.id+'\')">Supprimer</button><button class="bab" onclick="bCm()">Annuler</button><button class="bab bab-a" onclick="bSvT(\''+t.id+'\')">OK</button></div>');
+}
+async function bSvT(id){
+  var sh2=document.getElementById('etsh').value,w=parseInt(document.getElementById('etw').value)||70;
+  var h=sh2==='round'?w:parseInt(document.getElementById('eth').value)||54;
+  var newNum=parseInt(document.getElementById('etn').value);
+  var dup=btables.find(function(t){return t.id!==id&&t.num===newNum});
+  if(dup){alert('Numéro déjà utilisé.');return}
+  setSyncing(true);
+  await sb.from('floor_tables').update({num:newNum,seats:parseInt(document.getElementById('ets').value),shape:sh2,w:w,h:h}).eq('id',id);
+  bCm();
+}
+async function bDelT(id){
+  if(!confirm('Supprimer cette table ?'))return;
+  setSyncing(true);await sb.from('floor_tables').delete().eq('id',id);bCm();
+}
+function bOpenEB(b){
+  bShowM('<h3>Modifier la cloison</h3>'+
+    '<div class="mfr"><div class="mfg"><label>Direction</label><select id="ebd"><option value="h"'+(b.dir==='h'?' selected':'')+'>Horizontale</option><option value="v"'+(b.dir==='v'?' selected':'')+'>Verticale</option></select></div><div class="mfg"><label>Longueur (px)</label><input id="ebl" type="number" value="'+(b.dir==='h'?b.w:b.h)+'" min="20" max="1000"></div></div>'+
+    '<div class="mfg"><label>Épaisseur (px)</label><input id="ebt" type="number" value="'+(b.dir==='h'?b.h:b.w)+'" min="4" max="40"></div>'+
+    '<div class="mf"><button class="bab bab-d" onclick="bDelB(\''+b.id+'\')">Supprimer</button><button class="bab" onclick="bCm()">Annuler</button><button class="bab bab-a" onclick="bSvB(\''+b.id+'\')">OK</button></div>');
+}
+async function bSvB(id){
+  var dir=document.getElementById('ebd').value,len=parseInt(document.getElementById('ebl').value)||100,th=parseInt(document.getElementById('ebt').value)||7;
+  setSyncing(true);await sb.from('barriers').update({dir:dir,w:dir==='h'?len:th,h:dir==='h'?th:len}).eq('id',id);bCm();
+}
+async function bDelB(id){setSyncing(true);await sb.from('barriers').delete().eq('id',id);bCm()}
+
+function bOpenNewR(){
+  bShowM('<h3>Nouvelle réservation</h3>'+
+    '<div class="mfr"><div class="mfg"><label>Nom complet</label><input id="fn" placeholder="Nom Prénom"></div><div class="mfg"><label>Téléphone</label><input id="fp" placeholder="87 00 00 00"></div></div>'+
+    '<div class="mfr"><div class="mfg"><label>Couverts</label><input id="fc" type="number" min="1" max="30" value="2"></div><div class="mfg"><label>Heure</label><input id="ft" type="time" value="12:00"></div></div>'+
+    '<div class="mfr"><div class="mfg"><label>Date</label><input id="fd2" type="date" value="'+bfd()+'"></div><div class="mfg"><label>Table</label><select id="ftb"><option value="">Non assignée</option>'+btables.map(function(t){return'<option value="'+t.id+'">T'+t.num+' ('+t.seats+'p)</option>'}).join('')+'</select></div></div>'+
+    '<div class="mfg"><label>Notes</label><textarea id="fno"></textarea></div>'+
+    '<div class="mf"><button class="bab" onclick="bCm()">Annuler</button><button class="bab bab-a" onclick="bSvNewR()">Enregistrer</button></div>');
+}
+async function bSvNewR(){
+  var name=document.getElementById('fn').value.trim();if(!name)return;
+  setSyncing(true);
+  await sb.from('reservations').insert({
+    name:name,phone:document.getElementById('fp').value,
+    covers:parseInt(document.getElementById('fc').value)||2,
+    time:document.getElementById('ft').value,date:document.getElementById('fd2').value,
+    table_id:document.getElementById('ftb').value||null,
+    status:'confirmed',notes:document.getElementById('fno').value,src:'phone',is_new:false
+  });
+  bCm();
+}
+function bOpenER(id){
+  var r=reservations.find(function(x){return x.id===id});if(!r)return;
+  var isWI=r.src==='walkin';
+  bShowM('<h3>'+(isWI?'Walk-in — Compléter':'Modifier réservation')+'</h3>'+
+    '<div class="mfr"><div class="mfg"><label>Nom</label><input id="en" value="'+(r.name==='Walk-in'?'':r.name)+'" placeholder="Nom Prénom"></div><div class="mfg"><label>Téléphone</label><input id="ep" value="'+(r.phone||'')+'"></div></div>'+
+    '<div class="mfr"><div class="mfg"><label>Couverts</label><input id="ec" type="number" value="'+r.covers+'" min="1" max="30"></div><div class="mfg"><label>Heure</label><input id="et2" type="time" value="'+r.time+'"></div></div>'+
+    '<div class="mfr"><div class="mfg"><label>Date</label><input id="ed" type="date" value="'+r.date+'"></div><div class="mfg"><label>Table</label><select id="etb2"><option value="">Non assignée</option>'+btables.map(function(t){return'<option value="'+t.id+'"'+(r.table_id===t.id?' selected':'')+'>T'+t.num+' ('+t.seats+'p)</option>'}).join('')+'</select></div></div>'+
+    '<div class="mfg"><label>Statut</label><select id="ess"><option value="confirmed"'+(r.status==='confirmed'?' selected':'')+'>Confirmée</option><option value="arrived"'+(r.status==='arrived'?' selected':'')+'>Arrivée</option><option value="walkin"'+(r.status==='walkin'?' selected':'')+'>Walk-in</option><option value="noshow"'+(r.status==='noshow'?' selected':'')+'>No-show</option><option value="cancelled"'+(r.status==='cancelled'?' selected':'')+'>Annulée</option></select></div>'+
+    '<div class="mfg"><label>Notes</label><textarea id="eno">'+(r.notes||'')+'</textarea></div>'+
+    '<div class="mf"><button class="bab bab-d" onclick="bDelR(\''+id+'\')">Supprimer</button><button class="bab" onclick="bCm()">Annuler</button><button class="bab bab-a" onclick="bSvER(\''+id+'\')">OK</button></div>');
+}
+async function bSvER(id){
+  var nm=document.getElementById('en').value.trim();
+  setSyncing(true);
+  await sb.from('reservations').update({
+    name:nm||'Walk-in',phone:document.getElementById('ep').value,
+    covers:parseInt(document.getElementById('ec').value),
+    time:document.getElementById('et2').value,date:document.getElementById('ed').value,
+    status:document.getElementById('ess').value,
+    table_id:document.getElementById('etb2').value||null,
+    notes:document.getElementById('eno').value
+  }).eq('id',id);
+  bCm();
+}
+async function bDelR(id){
+  if(!confirm('Supprimer ?'))return;
+  setSyncing(true);await sb.from('reservations').delete().eq('id',id);bCm();
+}
+
+function bShowM(html){document.getElementById('bp-modal-box').innerHTML=html;document.getElementById('bp-modal-bd').classList.add('open')}
+function bCm(){document.getElementById('bp-modal-bd').classList.remove('open')}
+function handleBpModal(e){if(e.target===document.getElementById('bp-modal-bd'))bCm()}
+
+function bRj(){
+  var df=document.getElementById('bp-jd').value,sf=document.getElementById('bp-js').value,qf=document.getElementById('bp-jq').value.toLowerCase();
+  var rs=[...reservations];
+  if(df)rs=rs.filter(function(r){return r.date===df});
+  if(sf==='walkin')rs=rs.filter(function(r){return r.src==='walkin'});
+  else if(sf)rs=rs.filter(function(r){return r.status===sf});
+  if(qf)rs=rs.filter(function(r){return r.name.toLowerCase().indexOf(qf)>=0||(r.phone||'').indexOf(qf)>=0});
+  rs.sort(function(a,b){return a.date.localeCompare(b.date)||a.time.localeCompare(b.time)});
+  document.getElementById('bp-jcnt').textContent=rs.length+' résultat'+(rs.length>1?'s':'');
+  var body=document.getElementById('bp-jbody');
+  if(!rs.length){body.innerHTML='<div class="bp-empty">Aucun résultat</div>';return}
+  body.innerHTML=rs.map(function(r){
+    var t=r.table_id?btables.find(function(x){return x.id===r.table_id}):null;
+    var isWI=r.src==='walkin';
+    var b=isWI?'<span class="bx bwi2">Walk-in</span>':r.status==='arrived'?'<span class="bx bg2">Arrivé</span>':r.status==='noshow'?'<span class="bx bgr2">No-show</span>':r.status==='confirmed'?'<span class="bx bo2">Confirmée</span>':'<span class="bx br2">Annulée</span>';
+    return'<div class="bp-jrow"'+(r.is_new?' style="background:#fff8f3"':'')+'>'+
+      '<div class="bp-jc" style="font-size:9px">'+fmtShort(r.date)+'<br><span style="color:#999">'+r.time+'</span></div>'+
+      '<div class="bp-jc"><span style="font-weight:700;color:'+(r.is_new?'#e07a40':'inherit')+'">'+r.name+'</span>'+(r.src==='online'?'<span class="web-tag" style="margin-left:3px">web</span>':'')+(r.is_new?'<span class="bx bnew" style="margin-left:3px">Nouveau</span>':'')+
+      '<br><span style="font-size:9px;color:#999">'+(r.phone||'—')+(r.notes?' · '+r.notes:'')+'</span></div>'+
+      '<div class="bp-jc">'+r.covers+'</div>'+
+      '<div class="bp-jc">'+(t?'T'+t.num:'<span style="color:#bbb">—</span>')+'</div>'+
+      '<div class="bp-jc">'+b+'</div>'+
+      '<div class="bp-jc" style="display:flex;gap:3px;align-items:center;flex-wrap:wrap">'+
+      (!isWI&&r.status!=='arrived'?'<button class="bab" style="padding:2px 5px;font-size:9px" onclick="bJsS(\''+r.id+'\',\'arrived\')">✓</button>':'')+
+      (!isWI&&r.status!=='noshow'?'<button class="bab" style="padding:2px 5px;font-size:9px" onclick="bJsS(\''+r.id+'\',\'noshow\')">✗</button>':'')+
+      '<button class="bab" style="padding:2px 5px;font-size:9px" onclick="bOpenER(\''+r.id+'\')">✎</button>'+
+      '</div></div>';
+  }).join('');
+}
+async function bJsS(id,st){setSyncing(true);await sb.from('reservations').update({status:st,is_new:false}).eq('id',id)}
+
+function bstab(tab,btn){
+  document.querySelectorAll('.bptab').forEach(function(t){t.classList.remove('on')});btn.classList.add('on');
+  document.getElementById('tab-floor').style.display=tab==='floor'?'flex':'none';
+  document.getElementById('tab-journal').style.display=tab==='journal'?'flex':'none';
+  if(tab==='journal'){document.getElementById('bp-jd').value=bfd();bRj()}
+}
+function bRa(){bUpdD();bRStats();bRFloor();bRList();document.getElementById('bp-az').innerHTML=''}
+
+/* INIT */
+loadAll();
+startRealtime();
+</script>
+</body>
+</html>
